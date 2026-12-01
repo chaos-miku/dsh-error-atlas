@@ -1006,10 +1006,17 @@ const NS = 'error-atlas'
         wanted.sort((left, right) => left.angle - right.angle)
         const taken = []
         const angularGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+        // A ring only has room for 2π/0.36 ≈ 17 projects at a fixed 0.36 rad spacing.
+        // A store with more projects than that made the search below swing forever
+        // (every candidate angle stayed within 0.36 of an already-taken one), which
+        // deadlocked the renderer thread the moment the atlas opened. Shrink the gap
+        // to fit however many projects exist, and cap the search as a final guard.
+        const projectGap = Math.min(0.36, (Math.PI * 2) / Math.max(1, wanted.length) * 0.85)
         for (const item of wanted) {
           let angle = item.angle
           let step = 1
-          while (taken.some((other) => angularGap(other, angle) < 0.36)) {
+          while (taken.some((other) => angularGap(other, angle) < projectGap)) {
+            if (step > 1000) break
             const swing = Math.ceil(step / 2) * 0.42
             angle = item.angle + (step % 2 === 1 ? swing : -swing)
             step += 1
